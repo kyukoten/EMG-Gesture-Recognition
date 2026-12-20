@@ -1,137 +1,136 @@
 # 🦾 Smart EMG Gesture Recognition System
 
-A machine learning and digital signal processing real-time prediction prototype and hardware-ready inference pipeline for classifying human hand gestures using 8-channel surface Electromyography (sEMG) signals.
+![Python](https://img.shields.io/badge/Python-3.11-blue)
+![Machine Learning](https://img.shields.io/badge/ML-Random%20Forest%20%7C%20SMOTE%20%7C%20DSP-green)
+![CI](https://github.com/kyukoten/EMG-Gesture-Recognition/actions/workflows/ci.yml/badge.svg)
+![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)
 
-## 🚦 Features
+A machine learning and causal digital signal processing (DSP) pipeline for classifying 7 human hand gestures from 8-channel surface Electromyography (sEMG) signals—engineered with zero window-overlap data leakage, exact offline-to-streaming filter parity, and 18 automated unit tests.
 
-### Core Functionality
+---
 
-- **Gesture Classification Prototype**: Classifies 7 distinct hand movements using 8-channel sEMG data via offline file replay and a hardware-ready serial inference pipeline.
-- **Advanced Signal Processing**: Applies causal 4th-order Butterworth bandpass filtering (`sosfilt`) to remove baseline wander and high-frequency noise consistently across training and streaming inference.
-- **Historical File Demo**: Samples labeled 0.2-second windows from historical recordings (with a 2-second pause between outputs) to demonstrate the inference pipeline without hardware.
-- **Hardware-Ready Serial Interface**: Includes a `pyserial` streaming script (`predict_live.py`) structured for physical EMG sensor integration (not validated on physical sensor hardware).
-- **Automated Visualization**: Generates high-resolution signal comparison plots (Raw vs. Filtered vs. Effort Envelope).
+## ✨ Features
 
-### Technical Highlights
+### Core Engineering Highlights
+- **Leakage-Free Pre-Window Splitting (`dsp_utils.py`, `train_model.py`):** Splits raw recordings *before* filtering and overlapping window generation using subject-wise `StratifiedGroupKFold` (with automatic recording-wise and segment-wise fallbacks) so adjacent 50%-overlap windows never leak across train and test sets.
+- **Causal Streaming DSP Parity:** Replaces non-causal `filtfilt` with a stateful 4th-order Butterworth bandpass filter (`sosfilt`) initialized via steady-state `sosfilt_zi`, ensuring sample-for-sample parity (`atol=1e-13`) between offline batch training and live streaming (`StreamingBandpassFilter` / `StreamingEMGProcessor`).
+- **48-Feature Temporal Extraction:** Computes 6 time-domain sEMG features (**MAV, RMS, WL, SSI, ZC, WAMP**) across all 8 channels over 0.2s sliding windows (40 samples, 20-sample step), never crossing unmarked (`class 0`) rest gaps or recording boundaries.
+- **Class Imbalance Mitigation:** Applies **SMOTE** strictly on training folds after splitting to boost minority gesture representation (e.g., *Extended Palm*) without test-set leakage.
+- **Offline Replay & Hardware-Ready Serial Inference:** Includes both a causal historical-file replay prototype (`predict_from_file.py`) and a `pyserial` streaming interface (`predict_live.py`, structured for microcontroller integration; not validated on physical sensor hardware).
+- **Automated Verification (`tests/`):** 18 `unittest` test cases validating strict filter causality, DC-transient suppression, batch-vs-streaming equivalence, cross-split perturbation leakage resistance, malformed serial input resilience, and authoritative label consistency across scripts.
 
-- Extracted temporal features (MAV, RMS, WL, SSI, ZC, WAMP) for precise muscle effort mapping.
-- Imbalanced dataset handling utilizing SMOTE (Synthetic Minority Over-sampling Technique).
-- Sliding window architecture (0.2-second chunks) for continuous streaming predictions.
-- Robust Random Forest classification achieving ~81% accuracy across complex gesture overlaps.
+---
+
+## 📊 Model & Signal Processing Visuals
+
+### Model Diagnostics (Confusion Matrix & Top-15 Feature Importances)
+*(Archived plots from evaluation runs on the Kaggle sEMG dataset; run `python train_model.py` with `EMG-data.csv` to reproduce metrics under the current subject-held-out split.)*
+
+| Confusion Matrix (SMOTE-Balanced Training) | Top 15 Engineered sEMG Features |
+| :---: | :---: |
+| ![Confusion Matrix](assets/rf_confusion_matrix_smote.png) | ![Feature Importance](assets/feature_importance_plot.png) |
+
+### DSP Signal Comparisons (Raw vs. Causal Bandpass Filtered vs. Effort Envelope)
+| Hand at Rest (Class 1) | Hand Clenched / Fist (Class 2) |
+| :---: | :---: |
+| ![Hand at Rest](assets/dsp_comparison_2.0sec_1_Hand_at_Rest.png) | ![Hand Clenched](assets/dsp_comparison_2.0sec_2_Hand_Clenched_%28Fist%29.png) |
+
+| Wrist Flexion (Class 3) | Wrist Extension (Class 4) |
+| :---: | :---: |
+| ![Wrist Flexion](assets/dsp_comparison_2.0sec_3_Wrist_Flexion.png) | ![Wrist Extension](assets/dsp_comparison_2.0sec_4_Wrist_Extension.png) |
+
+| Radial Deviations (Class 5) | Ulnar Deviations (Class 6) |
+| :---: | :---: |
+| ![Radial Deviations](assets/dsp_comparison_2.0sec_5_Radial_Deviations.png) | ![Ulnar Deviations](assets/dsp_comparison_2.0sec_6_Ulnar_Deviations.png) |
+
+![Extended Palm](assets/dsp_comparison_2.0sec_7_Extended_Palm.png)
+
+---
 
 ## 🛠️ Technology Stack
 
-### Software
+- **Core & Data:** Python 3.11, Pandas, NumPy
+- **Digital Signal Processing:** SciPy (`butter`, `sosfilt`, `sosfilt_zi`), scikit-image (`view_as_windows`)
+- **Machine Learning:** scikit-learn (`RandomForestClassifier`, `StratifiedGroupKFold`), imbalanced-learn (`SMOTE`), joblib
+- **Visualization & Telemetry:** Matplotlib, Seaborn, PySerial
+- **Testing & CI:** Python `unittest`, GitHub Actions
 
-- **Python 3.x** - Core programming language
-- **scikit-learn** - Machine learning modeling and evaluation
-- **SciPy & scikit-image** - Advanced digital signal processing (DSP)
-- **imbalanced-learn** - Synthetic data generation
-- **Matplotlib & Seaborn** - Data visualization and analytics
-- **PySerial** - Serial hardware communication protocol
-- **Pandas & NumPy** - Data manipulation and numerical computations
-
-### Hardware (Optional Deployment)
-
-- **8-Channel sEMG Sensor Board** - Muscle signal acquisition
-- **Microcontroller (Arduino/ESP32)** - Serial data transmission
-- **USB Serial Connection** - Serial telemetry interface (prototype; not hardware-validated)
+---
 
 ## 📁 Project Structure
 
 ```text
-emg-gesture-recognition/
-├── train_model.py             # Main model training and evaluation script
-├── dsp_utils.py               # Core Digital Signal Processing library
-├── predict_from_file.py       # Historical file prediction prototype script
-├── predict_live.py            # Hardware-ready serial inference prototype script
-├── generate_visualization.py  # Signal graphing and analytics generator
-├── requirements.txt           # Dependency management
-└── assets/                    # Generated plots and confusion matrices (generated at runtime)
+EMG-Gesture-Recognition/
+├── .github/
+│   └── workflows/
+│       └── ci.yml                 # Automated CI running all 18 unit tests
+├── assets/                        # Confusion matrix, feature importances & 7 DSP plots
+├── tests/
+│   ├── test_data_leakage.py       # Subject/recording pre-window split & zero-leakage tests
+│   ├── test_gesture_labels.py     # Authoritative label & AST consistency checks
+│   └── test_streaming_filter.py   # Strict causality, batch-streaming parity & mock serial tests
+├── dsp_utils.py                   # Causal SOS filter, streaming processor, windowing & group splits
+├── train_model.py                 # End-to-end leakage-free training, SMOTE & evaluation pipeline
+├── predict_from_file.py           # Causal historical-file replay prototype
+├── predict_live.py                # Hardware-ready PySerial streaming inference prototype
+├── generate_visualization.py      # Raw vs. filtered vs. effort-envelope plot generator
+├── requirements.txt               # Pinned minimum dependencies
+├── LICENSE                        # MIT License
+└── README.md
 ```
 
-## 🚀 Quick Start
-
-### Prerequisites
-
-```bash
-pip install -r requirements.txt
-```
-
-### Dataset Setup
-
-Due to size limits, the raw dataset is not included in the repository.
-1. Download the [EMG Signal for Gesture Recognition Dataset](https://www.kaggle.com/datasets/sojanprajapati/emg-signal-for-gesture-recognition) from Kaggle.
-2. Extract the `EMG-data.csv` file into the root directory of this project.
-
-### Running the System
-
-```bash
-# 1. Train the model and generate feature datasets
-python train_model.py
-
-# 2. Visualize the DSP pipeline and signal envelopes
-python generate_visualization.py
-
-# 3. Run the historical file prediction prototype
-python predict_from_file.py
-```
+---
 
 ## 🎯 System Architecture
 
-### Digital Signal Processing (DSP) Module
+### 1. Digital Signal Processing (DSP) Module (`dsp_utils.py`)
+- **Input:** 8-channel raw sEMG voltage stream (`200 Hz` sampling rate)
+- **Bandpass Filter:** Causal 4th-order Butterworth (`20 Hz – 95 Hz`) in second-order sections (`sosfilt`) with steady-state `sosfilt_zi` initialization
+- **Windowing:** `0.2s` window (`40` samples) with `0.1s` step (`20` samples, 50% overlap), segmented strictly within contiguous labeled blocks
+- **Features (48 total — 6 per channel):** Mean Absolute Value (`MAV`), Root Mean Square (`RMS`), Waveform Length (`WL`), Simple Square Integral (`SSI`), Zero Crossings (`ZC`), and Willison Amplitude (`WAMP`)
 
-- **Input**: 8-channel raw voltage data (200Hz sample rate)
-- **Processing**: 4th-order Bandpass filter (20Hz - 95Hz)
-- **Feature Extraction**: Extracts Waveform Length (WL), Root Mean Square (RMS), and Mean Absolute Value (MAV) over 40-sample windows.
+### 2. Machine Learning Engine (`train_model.py`)
+- **Split Strategy:** Pre-window subject-wise `StratifiedGroupKFold` (`test_size=0.3`, `random_state=42`) with recording-wise and contiguous-segment fallbacks
+- **Class Balancing:** `SMOTE` applied strictly on training windows
+- **Classifier:** `RandomForestClassifier(n_estimators=100, random_state=42, n_jobs=-1)`
+- **Metrics Evaluated:** Per-class Precision, Recall, F1-Score, Confusion Matrix, and overall Accuracy on the held-out split
 
-### Machine Learning Engine
+---
 
-- **Model**: Random Forest Classifier (`n_estimators=100`)
-- **Training Strategy**: Stratified 70/30 train-test split with SMOTE to up-sample minority classes (e.g., "Extended Palm").
-- **Metrics Evaluated**: Precision, Recall, F1-Score, and overall Accuracy.
+## 🚀 Quick Start
 
-## 📊 Key Algorithms
+### 1. Clone & Install Dependencies
+```bash
+git clone [https://github.com/kyukoten/EMG-Gesture-Recognition.git](https://github.com/kyukoten/EMG-Gesture-Recognition.git)
+cd EMG-Gesture-Recognition
+pip install -r requirements.txt
+```
 
-### 1. Signal Windowing
+### 2. Run the Automated Test Suite (No Dataset Required)
+```bash
+python -m unittest discover -s tests -v
+```
 
-- **Window Size**: 0.2 seconds (40 samples)
-- **Step Size**: 0.1 seconds (20 samples) for sliding window overlap.
-- **Quantization Handling**: Smooth effort envelopes to mitigate low-resolution Analog-to-Digital Converter (ADC) stair-stepping.
+### 3. Dataset Setup & Pipeline Execution
+Due to file size limits, the raw dataset is not committed to the repository.
+1. Download the [EMG Signal for Gesture Recognition Dataset](https://www.kaggle.com/datasets/sojanprajapati/emg-signal-for-gesture-recognition) from Kaggle.
+2. Place `EMG-data.csv` in the repository root.
+3. Run the scripts:
+```bash
+python train_model.py
+python generate_visualization.py
+python predict_from_file.py
+```
 
-### 2. Hardware-Ready Serial Inference (`predict_live.py`)
-
-- Hardware-ready serial ingestion prototype using `pyserial` (provided for integration; not tested with a physical EMG sensor).
-- Causal streaming `sosfilt` filtering with persistent filter state and a sliding `deque` buffer ensuring the model receives 40 filtered temporal samples per prediction step.
+---
 
 ## ⚙️ Configuration
 
-### Hardware Settings (For `predict_live.py`)
+- **Serial Interface (`predict_live.py`):** Configure `SENSOR_PORT` (default `'COM3'`) and `BAUD_RATE` (default `9600`; increase to `115200+` for full 200 Hz 8-channel hardware streaming).
+- **DSP Parameters (`dsp_utils.py`):** `SAMPLE_RATE_HZ = 200`, `LOW_CUT_HZ = 20`, `HIGH_CUT_HZ = 95`, `FILTER_ORDER = 4`, `WINDOW_SAMPLES = 40`, `STEP_SAMPLES = 20`.
 
-```python
-SENSOR_PORT = 'COM3'      # Adjust to your microcontroller's active port
-BAUD_RATE = 9600          # Must match sensor transmission rate
-```
+---
 
-### DSP Parameters (For `dsp_utils.py`)
+## 📝 License
 
-```python
-SAMPLE_RATE_HZ = 200      # Hardware polling rate
-LOW_CUT_HZ = 20           # Baseline wander removal threshold
-HIGH_CUT_HZ = 95          # High-frequency noise removal threshold
-```
-
-## 🛡️ Error Handling
-
-- Model presence validation before simulation startup.
-- Graceful serial port degradation and timeouts for missing hardware.
-- DataFrame dtype coercion to prevent NaN crashes on raw sensor read errors.
-
-## 🔮 Future Enhancements
-
-- [ ] Neural Network/Deep Learning implementation (CNNs/LSTMs) for time-series recognition.
-- [ ] Adaptive baseline calibration for different users.
-- [ ] Bluetooth Low Energy (BLE) integration for wireless sensors.
-- [ ] GUI dashboard for real-time visualization.
-- [ ] Integration with prosthetic hardware controllers.
-
+Licensed under the MIT License — see the [LICENSE](LICENSE) file for details.
